@@ -10,7 +10,9 @@ TEP Simulator Page — Separate Streamlit Page
 
 from __future__ import annotations
 
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +20,9 @@ import pandas as pd
 import streamlit as st
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-TEP_SRC_DIR = BASE_DIR / "tennessee-eastman-profbraatz" / "src"
+LOCAL_TEP_SRC_DIR = BASE_DIR / "tennessee-eastman-profbraatz" / "src"
+CLOUD_TEP_REPO_DIR = Path(tempfile.gettempdir()) / "tep_sim_repo"
+TEP_REPO_URL = "https://github.com/jkitchin/tennessee-eastman-profbraatz.git"
 FLOW_IMG_PATH = BASE_DIR / "assets" / "tep_process_flow.jpg"
 
 FAULT_OPTIONS = {
@@ -35,12 +39,35 @@ SIM_FAULT_START_HOUR = 1.0
 SIM_RECORD_INTERVAL = 180  # 180 sec = 3 min (matches small_tep sampling rate)
 
 
-def run_live_simulation(fault_id: int, seed: int = 42):
-    if not TEP_SRC_DIR.exists():
-        raise FileNotFoundError(f"Local simulator folder not found: {TEP_SRC_DIR}")
+@st.cache_resource(show_spinner="Setting up pure-Python TEP physics simulator...")
+def ensure_tep_src_dir() -> Path:
+    """Use local simulator clone if present; otherwise sparse-clone src/tep for cloud deploy."""
+    if LOCAL_TEP_SRC_DIR.exists():
+        return LOCAL_TEP_SRC_DIR
 
-    if str(TEP_SRC_DIR) not in sys.path:
-        sys.path.insert(0, str(TEP_SRC_DIR))
+    cloud_src = CLOUD_TEP_REPO_DIR / "src"
+    if (cloud_src / "tep" / "simulator.py").exists():
+        return cloud_src
+
+    subprocess.run(
+        ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", TEP_REPO_URL, str(CLOUD_TEP_REPO_DIR)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(CLOUD_TEP_REPO_DIR), "sparse-checkout", "set", "src/tep"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return cloud_src
+
+
+def run_live_simulation(fault_id: int, seed: int = 42):
+    tep_src_dir = ensure_tep_src_dir()
+    if str(tep_src_dir) not in sys.path:
+        sys.path.insert(0, str(tep_src_dir))
 
     from tep import ControlMode, TEPSimulator
 
