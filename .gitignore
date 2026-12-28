@@ -1,0 +1,16 @@
+# OS & Python
+.DS_Store
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+
+# Local IDE, logs & secrets
+.vscode/
+logs/
+.streamlit/secrets.toml
+
+# Large local dataset (~64 MB) and nested git repo (see README to clone)
+small_tep/
+tennessee-eastman-profbraatz/
